@@ -43,3 +43,19 @@
         gap: .15rem;
     }
 }
+
+/* The administrator template keeps the light Bootstrap tints in dark mode. */
+[data-bs-theme="dark"] .jem-console-info {
+    background: #10303a;
+    color: #a5e3f5;
+}
+
+[data-bs-theme="dark"] .jem-console-warning {
+    background: #3a2f10;
+    color: #ffdf80;
+}
+
+[data-bs-theme="dark"] .jem-console-error {
+    background: #3f1a1e;
+    color: #f5b5bb;
+}

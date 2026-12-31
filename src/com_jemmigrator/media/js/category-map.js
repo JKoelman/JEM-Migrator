@@ -41,7 +41,9 @@
         const source = parse(board.dataset.sourceTree, []);
         const targets = parse(board.dataset.targetTree, []);
         const preview = parse(board.dataset.previewCategories, []);
-        const map = parse(board.dataset.initialMap, {});
+        // PHP writes an empty map as [], and numeric keys in an array would add
+        // a null for every category in between. Always use a plain object.
+        const map = {...parse(board.dataset.initialMap, {})};
         const sourceByRef = new Map(source.map((item) => [String(item.ref), item]));
         const targetById = new Map(targets.map((item) => [Number(item.id), item]));
         const previewByRef = new Map(preview.map((item) => [String(item.ref), item]));
@@ -143,6 +145,8 @@
                 return;
             }
 
+            // Right to left languages show the source panel on the right.
+            const rtl = getComputedStyle(board).direction === 'rtl';
             svg.setAttribute('viewBox', `0 0 ${bounds.width} ${bounds.height}`);
             const sources = new Map(Array.from(sourcePanel.querySelectorAll('[data-source-ref]'))
                 .map((element) => [element.dataset.sourceRef, element]));
@@ -161,8 +165,11 @@
                 const last = to.getBoundingClientRect();
                 const y1 = first.top + first.height / 2 - bounds.top;
                 const y2 = last.top + last.height / 2 - bounds.top;
+                const start = rtl ? bounds.width : 0;
+                const end = bounds.width - start;
+                const bend = (end - start) * 0.42;
                 const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-                path.setAttribute('d', `M 0 ${y1} C ${bounds.width * 0.42} ${y1}, ${bounds.width * 0.58} ${y2}, ${bounds.width} ${y2}`);
+                path.setAttribute('d', `M ${start} ${y1} C ${start + bend} ${y1}, ${end - bend} ${y2}, ${end} ${y2}`);
                 path.setAttribute('class', key.startsWith('new:') ? 'jem-category-map__line--new' : 'jem-category-map__line--existing');
                 svg.appendChild(path);
             });
@@ -177,6 +184,10 @@
                 return;
             }
 
+            // The rows are rebuilt, so put the keyboard focus back afterwards.
+            const focused = document.activeElement;
+            const focusPanel = [sourcePanel, resultPanel].find((panel) => panel.contains(focused));
+            const focusKey = focused?.dataset?.mapKey;
             sourcePanel.replaceChildren();
             resultPanel.replaceChildren();
             const projected = new Map();
@@ -246,6 +257,11 @@
             svg.style.height = '0';
             svg.style.height = board.querySelector('.jem-category-map__grid').offsetHeight + 'px';
             requestAnimationFrame(() => drawLines(connections));
+
+            if (focusPanel) {
+                Array.from(focusPanel.querySelectorAll('[data-map-key]'))
+                    .find((element) => element.dataset.mapKey === focusKey)?.focus({preventScroll: true});
+            }
         };
 
         sourcePanel.addEventListener('click', (event) => {
