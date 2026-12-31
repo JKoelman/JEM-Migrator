@@ -157,6 +157,7 @@ require dirname(__DIR__) . '/navigation.php';
                                 <label class="form-check-label" for="<?php echo $p; ?>cal<?php echo (int) $calendar['id']; ?>"><?php echo $this->escape($calendar['label']); ?> (<?php echo (int) $calendar['events']; ?>)</label>
                             </div>
                         <?php endforeach; ?>
+                        <input type="hidden" name="<?php echo $p; ?>calendars_shown" value="1">
                     </fieldset>
                 <?php endif; ?>
 

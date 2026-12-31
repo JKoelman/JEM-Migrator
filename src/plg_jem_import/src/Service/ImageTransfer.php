@@ -18,7 +18,7 @@ use Joomla\Filesystem\File;
 final class ImageTransfer
 {
     /**
-     * @return array{status: string, path: string}
+     * @return array{status: string, path: string, width?: int, height?: int, limit?: int}
      */
     public function inspect(string $reference, string $profile): array
     {
@@ -30,8 +30,20 @@ final class ImageTransfer
 
         $analysis = \JemImage::analyseStoredImage($source['path'], \JemHelper::config(), $profile, true);
 
-        if (!$analysis['accepted'] || $analysis['minimum_not_met']) {
-            return ['status' => 'invalid', 'path' => ''];
+        $size = ['path' => '', 'width' => (int) $analysis['width'], 'height' => (int) $analysis['height']];
+
+        if (!$analysis['accepted']) {
+            $wrongType = \in_array(
+                $analysis['reason'],
+                [\JemImageResourcePolicy::NOT_IMAGE, \JemImageResourcePolicy::FORMAT_MISMATCH],
+                true
+            );
+
+            return ['status' => $wrongType ? 'type' : 'too_large'] + $size;
+        }
+
+        if ($analysis['minimum_not_met']) {
+            return ['status' => 'too_small', 'limit' => \JemImageProfilePolicy::minDimension(\JemHelper::config())] + $size;
         }
 
         return $source;

@@ -26,6 +26,8 @@ use Joomla\CMS\Language\Text;
  */
 final class JeventsAdapter extends AbstractAdapter
 {
+    private const MAX_CONFLICTS = 20;
+
     public function getSource(): string
     {
         return 'jevents';
@@ -124,6 +126,7 @@ final class JeventsAdapter extends AbstractAdapter
         $source = $this->getSourceTimezone();
         $siteName = $this->getSiteTimezone()->getName();
         $occurrences = [];
+        $conflicts = [];
 
         foreach ($db->setQuery($query)->loadObjectList() as $row) {
             $notes = [];
@@ -138,13 +141,15 @@ final class JeventsAdapter extends AbstractAdapter
                     return $name === '' ? '#' . $id : $name . ' (#' . $id . ')';
                 };
 
-                throw new \RuntimeException(Text::sprintf(
+                // One message per event, not per date; report all of them at once.
+                $conflicts[(int) $row->ev_id] ??= Text::sprintf(
                     'COM_JEMMIGRATOR_JEVENTS_CATEGORY_CONFLICT',
                     (int) $row->ev_id,
                     (string) $row->summary,
                     $categoryLabel($primaryCategory),
                     implode(', ', array_map($categoryLabel, $mappedCategories))
-                ));
+                );
+                continue;
             }
 
             $start = new \DateTimeImmutable((string) $row->startrepeat, $source);
@@ -195,6 +200,19 @@ final class JeventsAdapter extends AbstractAdapter
                 'notes'       => $notes,
                 'status'      => 'ok',
             ];
+        }
+
+        if ($conflicts) {
+            $more = \count($conflicts) - self::MAX_CONFLICTS;
+            $conflicts = \array_slice($conflicts, 0, self::MAX_CONFLICTS);
+
+            if ($more > 0) {
+                $conflicts[] = Text::sprintf('COM_JEMMIGRATOR_JEVENTS_CATEGORY_CONFLICT_MORE', $more);
+            }
+
+            $conflicts[] = Text::_('COM_JEMMIGRATOR_JEVENTS_CATEGORY_CONFLICT_HELP');
+
+            throw new \RuntimeException(implode(' ', $conflicts));
         }
 
         return $occurrences;

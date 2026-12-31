@@ -131,7 +131,7 @@ require dirname(__DIR__) . '/navigation.php';
             <p class="mb-2"><?php echo Text::_('COM_JEMMIGRATOR_PLAN_NOT_READY'); ?></p>
         <?php endif; ?>
         <?php if ($tab && $tab['available']) : ?>
-            <a class="btn btn-outline-primary me-2" href="<?php echo Route::_('index.php?option=com_jemmigrator&view=source&source=' . rawurlencode($activeSource)); ?>">
+            <a class="btn btn-secondary me-2" href="<?php echo Route::_('index.php?option=com_jemmigrator&view=source&source=' . rawurlencode($activeSource)); ?>">
                 <?php echo Text::_('COM_JEMMIGRATOR_CONFIGURE_PREVIEW'); ?>
             </a>
         <?php endif; ?>
@@ -197,6 +197,15 @@ else : ?>
                         <td class="text-nowrap"><?php echo HTMLHelper::_('date', $run['created'], Text::_('DATE_FORMAT_LC5')); ?></td>
                         <td><?php echo $this->escape($run['author']); ?></td>
                         <td>
+                            <?php if (!empty($run['can_stop'])) : ?>
+                                <form action="<?php echo $action; ?>" method="post" onsubmit="return confirm(<?php echo $this->escape(json_encode(Text::_('COM_JEMMIGRATOR_STOP_CONFIRM'))); ?>);">
+                                    <input type="hidden" name="task" value="migrate.stop">
+                                    <input type="hidden" name="run_id" value="<?php echo (int) $run['id']; ?>">
+                                    <input type="hidden" name="source" value="<?php echo $this->escape($activeSource); ?>">
+                                    <?php echo HTMLHelper::_('form.token'); ?>
+                                    <button type="submit" class="btn btn-sm btn-warning"><?php echo Text::_('COM_JEMMIGRATOR_STOP_RUN'); ?></button>
+                                </form>
+                            <?php endif; ?>
                             <?php if ($run['can_undo']) : ?>
                                 <form action="<?php echo $action; ?>" method="post" onsubmit="return confirm(<?php echo $this->escape(json_encode(Text::_('COM_JEMMIGRATOR_UNDO_CONFIRM'))); ?>);">
                                     <input type="hidden" name="task" value="migrate.undo">

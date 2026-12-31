@@ -245,6 +245,31 @@ class MigrateController extends BaseController
         $this->redirectTo('source', '', 'message', (string) ($progress['source'] ?? ''));
     }
 
+    /** Stop a run that was left behind, for instance by a closed browser. */
+    public function stop(): void
+    {
+        $this->checkToken();
+
+        $runId = $this->input->post->getInt('run_id', 0);
+        $source = $this->input->post->getCmd('source', '');
+
+        try {
+            (new ImportClient())->stop($runId);
+        } catch (\Throwable $e) {
+            $this->redirectTo('runs', $e->getMessage(), 'error', $source);
+            return;
+        }
+
+        $progress = (array) $this->app->getUserState(self::PROGRESS_STATE, []);
+
+        if ((int) ($progress['run_id'] ?? 0) === $runId) {
+            $this->app->setUserState(self::PROGRESS_STATE, null);
+        }
+
+        $this->log('Import run ' . $runId . ' stopped from the list of runs.');
+        $this->redirectTo('runs', Text::_('COM_JEMMIGRATOR_IMPORT_STOPPED'), 'warning', $source);
+    }
+
     public function clear(): void
     {
         $this->checkToken();
@@ -373,6 +398,13 @@ class MigrateController extends BaseController
             throw new \InvalidArgumentException(Text::_('COM_JEMMIGRATOR_ERROR_CATEGORY_MAP'));
         }
 
+        $calendars = array_values(array_filter(array_map('intval', (array) $input->get($prefix . 'calendars', [], 'array'))));
+
+        // An empty selection must not turn into "all calendars".
+        if (!$calendars && $input->getInt($prefix . 'calendars_shown', 0) && $input->getInt($prefix . 'migrate_events', 0)) {
+            throw new \RuntimeException(Text::_('COM_JEMMIGRATOR_ERROR_SELECT_CALENDAR'));
+        }
+
         return [
             'category_mode' => \in_array($mode, ['tree', 'single', 'manual'], true) ? $mode : 'tree',
             'parent_catid'  => max(1, $input->getInt($prefix . 'parent_catid', 1)),
@@ -390,7 +422,7 @@ class MigrateController extends BaseController
                 && $input->getInt($prefix . 'create_venues', 0)
                 && $input->getInt($prefix . 'copy_venue_images', 0) ? 1 : 0,
             'skip_past'     => $input->getInt($prefix . 'skip_past', 0) ? 1 : 0,
-            'calendars'     => array_values(array_filter(array_map('intval', (array) $input->get($prefix . 'calendars', [], 'array')))),
+            'calendars'     => $calendars,
         ];
     }
 

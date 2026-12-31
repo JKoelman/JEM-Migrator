@@ -272,6 +272,7 @@ final class ImportService
                 'created'  => (string) $row->created,
                 'finished' => (string) $row->finished,
                 'author'   => (string) $row->author,
+                'can_stop' => $row->state === 'running',
                 'can_undo' => (int) $row->id === $latest && $row->state !== 'running',
             ];
         }
@@ -696,8 +697,8 @@ final class ImportService
             return [[], $notes, Text::_('PLG_JEM_IMPORT_ERROR_TITLE')];
         }
 
-        if (mb_strlen($title) > 100) {
-            $title = rtrim(mb_substr($title, 0, 99)) . '…';
+        if (mb_strlen($title) > 255) {
+            $title = rtrim(mb_substr($title, 0, 254)) . '…';
             $notes[] = Text::_('PLG_JEM_IMPORT_NOTE_TITLE_SHORTENED');
         }
 
@@ -818,13 +819,34 @@ final class ImportService
             return $source['path'];
         }
 
-        $messages = [
-            'external' => 'PLG_JEM_IMPORT_NOTE_IMAGE_EXTERNAL',
-            'missing' => 'PLG_JEM_IMPORT_NOTE_IMAGE_MISSING',
-            'unsupported' => 'PLG_JEM_IMPORT_NOTE_IMAGE_UNSUPPORTED',
-            'invalid' => 'PLG_JEM_IMPORT_ERROR_IMAGE_COPY',
-        ];
-        $notes[] = Text::_($messages[$source['status']] ?? 'PLG_JEM_IMPORT_NOTE_IMAGE_UNSUPPORTED');
+        $file = basename(str_replace('\\', '/', $reference));
+        $width = (int) ($source['width'] ?? 0);
+        $height = (int) ($source['height'] ?? 0);
+
+        switch ($source['status']) {
+            case 'external':
+                $notes[] = Text::_('PLG_JEM_IMPORT_NOTE_IMAGE_EXTERNAL');
+                break;
+
+            case 'missing':
+                $notes[] = Text::sprintf('PLG_JEM_IMPORT_NOTE_IMAGE_MISSING', $file);
+                break;
+
+            case 'type':
+                $notes[] = Text::sprintf('PLG_JEM_IMPORT_NOTE_IMAGE_TYPE', $file);
+                break;
+
+            case 'too_small':
+                $notes[] = Text::sprintf('PLG_JEM_IMPORT_NOTE_IMAGE_TOO_SMALL', $file, $width, $height, (int) $source['limit']);
+                break;
+
+            case 'too_large':
+                $notes[] = Text::sprintf('PLG_JEM_IMPORT_NOTE_IMAGE_TOO_LARGE', $file, $width, $height);
+                break;
+
+            default:
+                $notes[] = Text::sprintf('PLG_JEM_IMPORT_NOTE_IMAGE_UNSUPPORTED', $file);
+        }
 
         return '';
     }
@@ -930,6 +952,7 @@ final class ImportService
 
         if ($imageSource !== '') {
             $folder = \JemVenueImagePath::configuredFolderFromVenue($table);
+            $this->reloadStored($table, $venue['venue']);
             $table->locimage = $this->copyPlannedImage(
                 $imageSource, 'venue', $folder, \JemImageProfilePolicy::VENUE,
                 $runId, $batchNo, (int) $table->id
@@ -975,6 +998,7 @@ final class ImportService
                 'import_profile' => 'migrator',
             ]);
             $folder = \JemEventImagePath::configuredFolderFromEvent($pathRecord);
+            $this->reloadStored($table, $record['title']);
             $intro = (string) ($images[\JemImageProfilePolicy::EVENT_INTRO] ?? '');
             $full = (string) ($images[\JemImageProfilePolicy::EVENT_FULL] ?? '');
 
@@ -1009,6 +1033,17 @@ final class ImportService
         }
 
         return (int) $table->id;
+    }
+
+    /**
+     * The insert leaves columns with a database default at null in the table
+     * object; a second store would write those nulls into NOT NULL columns.
+     */
+    private function reloadStored(Table $table, string $title): void
+    {
+        if (!$table->load((int) $table->id)) {
+            throw new \RuntimeException(Text::sprintf('PLG_JEM_IMPORT_ERROR_RELOAD', $title));
+        }
     }
 
     private function copyPlannedImage(
