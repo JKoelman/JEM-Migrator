@@ -28,6 +28,8 @@ class MigrateController extends BaseController
 {
     public const PREVIEW_STATE = 'com_jemmigrator.preview';
     public const PROGRESS_STATE = 'com_jemmigrator.progress';
+    public const UNDO_STATE = 'com_jemmigrator.undo';
+    private const UNDO_SECONDS = 10;
     private const PREVIEW_ROWS = 200;
     private const DRY_RUN_CHUNK = 500;
 
@@ -278,24 +280,44 @@ class MigrateController extends BaseController
         $this->redirectTo('source', '', 'message', $this->input->post->getCmd('source', ''));
     }
 
+    /** Undo in short steps, so that hosting time limits are not reached. */
     public function undo(): void
     {
         $this->checkToken();
 
         $runId = $this->input->post->getInt('run_id', 0);
+        $source = $this->input->post->getCmd('source', '');
+        $state = (array) $this->app->getUserState(self::UNDO_STATE, []);
+        $this->app->setUserState(self::UNDO_STATE, null);
 
         try {
-            $result = (new ImportClient())->undo($runId);
+            $result = (new ImportClient())->undo($runId, self::UNDO_SECONDS);
         } catch (\Throwable $e) {
             $this->log('Undo of run ' . $runId . ' failed: ' . $e->getMessage(), Log::ERROR);
-            $this->redirectTo('runs', $e->getMessage(), 'error');
+            $this->redirectTo('runs', $e->getMessage(), 'error', $source);
             return;
         }
 
         $c = (array) ($result['counts'] ?? []) + ['events' => 0, 'series' => 0, 'venues' => 0, 'categories' => 0, 'kept' => 0];
+
+        if ((int) ($state['run_id'] ?? 0) === $runId) {
+            // "kept" is counted again by every step, the others are not.
+            foreach (['events', 'series', 'venues', 'categories'] as $key) {
+                $c[$key] += (int) ($state['counts'][$key] ?? 0);
+            }
+        }
+
+        if (empty($result['done'] ?? true)) {
+            $this->app->setUserState(self::UNDO_STATE, [
+                'run_id' => $runId, 'source' => $source, 'counts' => $c, 'remaining' => (int) ($result['remaining'] ?? 0),
+            ]);
+            $this->redirectTo('runs', '', 'message', $source);
+            return;
+        }
+
         $message = Text::sprintf('COM_JEMMIGRATOR_UNDO_DONE', $runId, $c['events'], $c['series'], $c['venues'], $c['categories'], $c['kept']);
         $this->log($message);
-        $this->redirectTo('runs', $message, $c['kept'] ? 'warning' : 'message', $this->input->post->getCmd('source', ''));
+        $this->redirectTo('runs', $message, $c['kept'] ? 'warning' : 'message', $source);
     }
 
     /* ------------------------------------------------------------------ */

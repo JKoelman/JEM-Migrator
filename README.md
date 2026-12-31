@@ -110,7 +110,7 @@ The JEM import plugin listens to six events. Each sets the event argument `resul
 |---|---|---|---|
 | `onJemImportInfo` | — | no | `format_versions`, `jem_version`, `ready`, `message` |
 | `onJemImportBatch` | `batch` | yes | see below |
-| `onJemImportUndo` | `run_id` | yes | `counts` (events, series, venues, categories, kept), `message` |
+| `onJemImportUndo` | `run_id`, `seconds` (optional, 0 = no limit) | yes | `counts` (events, series, venues, categories, kept), `message`, `done`, `remaining`; with a time limit, call it again while `done` is false |
 | `onJemImportStop` | `run_id` | yes | `ok`, `run_id`; marks a running run stopped without deleting its data |
 | `onJemImportRuns` | `source` (optional) | no | list of runs (`id`, `source`, `label`, `state`, `counts`, `message`, `created`, `finished`, `author`, `can_undo`) |
 | `onJemImportLog` | `run_id`, `offset`, `limit` | no | paginated, persistent console lines for one run |

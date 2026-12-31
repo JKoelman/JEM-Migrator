@@ -85,7 +85,10 @@ final class Import extends CMSPlugin implements SubscriberInterface
         $this->loadLanguage();
         $this->assertAllowed(true);
 
-        $event->setArgument('result', $this->getService()->undoRun((int) $event->getArgument('run_id', 0)));
+        $event->setArgument('result', $this->getService()->undoRun(
+            (int) $event->getArgument('run_id', 0),
+            max(0, (int) $event->getArgument('seconds', 0))
+        ));
     }
 
     public function onJemImportStop(Event $event): void

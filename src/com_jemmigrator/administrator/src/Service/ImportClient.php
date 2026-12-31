@@ -55,9 +55,10 @@ final class ImportClient
         return $this->call('onJemImportBatch', ['batch' => $batch]);
     }
 
-    public function undo(int $runId): array
+    /** Undo for about $seconds seconds; call again while "done" is false. */
+    public function undo(int $runId, int $seconds = 0): array
     {
-        return $this->call('onJemImportUndo', ['run_id' => $runId]);
+        return $this->call('onJemImportUndo', ['run_id' => $runId, 'seconds' => $seconds]);
     }
 
     public function stop(int $runId): array

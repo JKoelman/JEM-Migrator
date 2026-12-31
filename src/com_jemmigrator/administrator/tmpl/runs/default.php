@@ -14,7 +14,7 @@ use Joomla\CMS\Router\Route;
 /** @var \JemProject\Component\JemMigrator\Administrator\View\Runs\HtmlView $this */
 
 $action = Route::_('index.php?option=com_jemmigrator');
-$stateClass = ['running' => 'bg-warning text-dark', 'finished' => 'bg-success', 'failed' => 'bg-danger', 'stopped' => 'bg-warning text-dark', 'undone' => 'bg-secondary'];
+$stateClass = ['running' => 'bg-warning text-dark', 'finished' => 'bg-success', 'failed' => 'bg-danger', 'stopped' => 'bg-warning text-dark', 'undoing' => 'bg-warning text-dark', 'undone' => 'bg-secondary'];
 $tab = $this->tabs[$this->activeSource] ?? null;
 $preview = $this->preview;
 $counts = (array) ($preview['counts'] ?? []);
@@ -36,6 +36,24 @@ $activeSource = $this->activeSource;
 $runsActive = true;
 require dirname(__DIR__) . '/navigation.php';
 ?>
+
+<?php if (!empty($this->undoing['run_id'])) :
+    // Each step is a separate request, so hosting time limits are not reached.
+    $this->getDocument()->getWebAssetManager()->addInlineScript(
+        "window.addEventListener('load', function () { setTimeout(function () { document.getElementById('jm-undo-form').submit(); }, 500); });"
+    );
+    ?>
+    <div class="alert alert-warning" role="status">
+        <?php echo Text::sprintf('COM_JEMMIGRATOR_UNDO_BUSY', (int) $this->undoing['run_id'], (int) $this->undoing['remaining']); ?>
+        <form action="<?php echo $action; ?>" method="post" id="jm-undo-form">
+            <input type="hidden" name="task" value="migrate.undo">
+            <input type="hidden" name="run_id" value="<?php echo (int) $this->undoing['run_id']; ?>">
+            <input type="hidden" name="source" value="<?php echo $this->escape((string) $this->undoing['source']); ?>">
+            <?php echo HTMLHelper::_('form.token'); ?>
+            <noscript><button type="submit" class="btn btn-primary"><?php echo Text::_('COM_JEMMIGRATOR_CONTINUE'); ?></button></noscript>
+        </form>
+    </div>
+<?php endif; ?>
 
 <h2 class="h4"><?php echo Text::_('COM_JEMMIGRATOR_PREFLIGHT_TITLE'); ?><?php echo $tab ? ': ' . $this->escape($tab['label']) : ''; ?></h2>
 <p><?php echo Text::_('COM_JEMMIGRATOR_PREFLIGHT_DESC'); ?></p>

@@ -143,6 +143,25 @@ try {
     $service->stopRun($runId);
     $listed = array_column($service->listRuns($source), null, 'id')[$runId];
     $check('stopped run can be undone', $listed['state'] === 'stopped' && empty($listed['can_stop']) && $listed['can_undo']);
+    // An undo that needs several requests continues where it stopped.
+    $service->undoRun($runId);
+    array_pop($runs);
+    $result = $service->processBatch($batch([$event('one'), $event('two'), $event('three')], true));
+    $runId = (int) $result['run_id'];
+    $runs[] = $runId;
+    $steps = 0;
+    $removed = 0;
+
+    do {
+        // A limit in the past: every call removes exactly one record.
+        $undo = $service->undoRun($runId, -1);
+        $removed += $undo['counts']['events'];
+        $listed = array_column($service->listRuns($source), null, 'id')[$runId];
+        $steps++;
+    } while (!$undo['done'] && $listed['state'] === 'undoing' && $listed['can_undo'] && $steps < 20);
+
+    array_pop($runs);
+    $check('undo in steps removes everything', $undo['done'] && $steps > 3 && $removed === 3 && $listed['state'] === 'undone', "$steps steps, $removed events");
 } finally {
     foreach (array_reverse($runs) as $runId) {
         try {

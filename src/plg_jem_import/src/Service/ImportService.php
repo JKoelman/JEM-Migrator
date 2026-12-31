@@ -121,7 +121,16 @@ final class ImportService
         return $result;
     }
 
-    public function undoRun(int $runId): array
+    /**
+     * Undo a run. With a time limit the work may need several calls: "done" is
+     * false until everything is processed, and "remaining" counts the records
+     * that are left. Every removed record is registered at once, so an undo
+     * that was interrupted can simply be started again.
+     *
+     * @param  int  $seconds  Stop after about this many seconds; 0 = no limit,
+     *                        negative = after one record
+     */
+    public function undoRun(int $runId, int $seconds = 0): array
     {
         $run = $this->loadRun($runId);
 
@@ -143,6 +152,12 @@ final class ImportService
         }
 
         $db = $this->db;
+        $deadline = $seconds !== 0 ? microtime(true) + $seconds : INF;
+
+        if ($run->state !== 'undoing') {
+            $this->setRunState($runId, 'undoing', '');
+        }
+
         $records = $db->setQuery(
             $db->getQuery(true)
                 ->select($db->quoteName(['id', 'entity', 'jem_id']))
@@ -160,7 +175,14 @@ final class ImportService
         }
 
         $counts = ['events' => 0, 'series' => 0, 'venues' => 0, 'categories' => 0, 'kept' => 0];
-        $removed = [];
+        $handled = 0;
+        $total = \count($records);
+        $pause = static function () use ($runId, $total, &$counts, &$handled): array {
+            return [
+                'ok' => true, 'done' => false, 'run_id' => $runId, 'counts' => $counts,
+                'remaining' => $total - $handled, 'message' => '',
+            ];
+        };
 
         foreach ($byEntity['event'] as $record) {
             $event = $db->setQuery(
@@ -184,7 +206,13 @@ final class ImportService
 
             $this->deleteOwnedImages($runId, 'event', (int) $record->jem_id);
 
-            $removed[] = (int) $record->id;
+            $this->forgetRecord((int) $record->id);
+            $handled++;
+
+            // Only after a removal, so that every call makes progress.
+            if (microtime(true) >= $deadline) {
+                return $pause();
+            }
         }
 
         $checks = [
@@ -208,24 +236,37 @@ final class ImportService
                 $this->deleteEntity($entity, $id);
                 $this->deleteOwnedImages($runId, $entity, $id);
                 $counts[$countKeys[$entity]]++;
-                $removed[] = (int) $record->id;
+                $this->forgetRecord((int) $record->id);
+                $handled++;
+
+                if (microtime(true) >= $deadline) {
+                    return $pause();
+                }
             }
         }
 
         // Kept rows keep their record, so a new run does not import them twice.
-        $query = $db->getQuery(true)
-            ->delete($db->quoteName(self::RECORDS))
-            ->where($db->quoteName('run_id') . ' = ' . $runId);
-        $query->where($removed
-            ? '(' . $db->quoteName('created') . ' = 0 OR ' . $db->quoteName('id') . ' IN (' . implode(',', $removed) . '))'
-            : $db->quoteName('created') . ' = 0');
-        $db->setQuery($query)->execute();
+        $db->setQuery(
+            $db->getQuery(true)
+                ->delete($db->quoteName(self::RECORDS))
+                ->where($db->quoteName('run_id') . ' = ' . $runId)
+                ->where($db->quoteName('created') . ' = 0')
+        )->execute();
 
         $message = $counts['kept'] ? Text::sprintf('PLG_JEM_IMPORT_UNDO_KEPT', $counts['kept']) : '';
         $this->setRunState($runId, 'undone', $message);
         $this->appendLog($runId, 0, 'info', 'run', 0, 'Import run undone.');
 
-        return ['ok' => true, 'run_id' => $runId, 'counts' => $counts, 'message' => $message];
+        return ['ok' => true, 'done' => true, 'run_id' => $runId, 'counts' => $counts, 'remaining' => 0, 'message' => $message];
+    }
+
+    private function forgetRecord(int $id): void
+    {
+        $this->db->setQuery(
+            $this->db->getQuery(true)
+                ->delete($this->db->quoteName(self::RECORDS))
+                ->where($this->db->quoteName('id') . ' = ' . $id)
+        )->execute();
     }
 
     public function stopRun(int $runId): array

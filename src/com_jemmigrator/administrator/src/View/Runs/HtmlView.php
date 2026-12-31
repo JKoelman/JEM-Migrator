@@ -41,6 +41,9 @@ class HtmlView extends BaseHtmlView
 
     protected array $runLog = [];
 
+    /** Undo that needs another step, or an empty array. */
+    protected array $undoing = [];
+
     protected int $logRunId = 0;
 
     protected bool $canManagePlugins = false;
@@ -89,6 +92,11 @@ class HtmlView extends BaseHtmlView
                 $this->sourceError = $e->getMessage();
             }
         }
+
+        $this->undoing = (array) Factory::getApplication()->getUserState(
+            \JemProject\Component\JemMigrator\Administrator\Controller\MigrateController::UNDO_STATE,
+            []
+        );
 
         try {
             $this->runs = $client->runs($this->activeSource);
