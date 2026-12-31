@@ -24,7 +24,7 @@ class DisplayController extends BaseController
             $this->input->set('view', $view);
         }
 
-        if (!\in_array($view, ['source', 'progress', 'runs'], true)) {
+        if (!\in_array($view, ['source', 'progress', 'runs', 'othersite'], true)) {
             $this->input->set('view', $this->default_view);
         }
 

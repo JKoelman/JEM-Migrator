@@ -17,7 +17,8 @@ namespace Joomla\Database {
         public $tables = [];
         public $columns = [];
         function setQuery($q, $o = 0, $l = 0) { $this->executed[] = (string) $q; return $this; }
-        function loadResult() { return 1; }
+        public $scalar = 1;
+        function loadResult() { return $this->scalar; }
         function loadObjectList($k = '') { return $this->result; }
         function getQuery($new = false) { return new FakeQuery(); }
         function quoteName($n, $as = null) { return is_array($n) ? $n : "`$n`"; }
@@ -32,12 +33,6 @@ namespace Joomla\CMS {
     class Factory {
         static function getApplication() { return new class { function get($k, $d = null) { return 'Europe/Madrid'; } }; }
         static function getDate($t = 'now', $tz = null) { return new class($tz) { private $tz; function __construct($tz) { $this->tz = $tz; } function format($f, $l = false) { return (new \DateTime('now', new \DateTimeZone($this->tz)))->format($f); } }; }
-    }
-}
-namespace Joomla\CMS\Component {
-    class ComponentHelper {
-        public static $timezone = '';
-        static function getParams($c) { return new class(self::$timezone) { function __construct(private $tz) {} function get($k, $d = null) { return $this->tz !== '' ? $this->tz : $d; } }; }
     }
 }
 namespace {
@@ -216,7 +211,7 @@ namespace {
         'location' => '', 'geolat' => 0, 'geolon' => 0, 'url' => '', 'dtstartraw' => '20270705T200000', 'noendtime' => 0, 'contact' => '',
     ]];
     foreach (['' => '20:00:00', 'Europe/London' => '21:00:00'] as $timezone => $expected) {
-        \Joomla\CMS\Component\ComponentHelper::$timezone = $timezone;
+        $jevDb->scalar = json_encode(['icaltimezonelive' => $timezone]);
         $times = (new \JemProject\Plugin\JemMigrator\Jevents\Adapter\JeventsAdapter($jevDb))->loadOccurrences()[0]['times'];
         check('JEvents time with timezone "' . $timezone . '"', $times === $expected);
     }

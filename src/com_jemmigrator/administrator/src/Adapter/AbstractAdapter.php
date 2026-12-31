@@ -43,7 +43,17 @@ abstract class AbstractAdapter
         'suomi' => 'FI', 'polska' => 'PL', 'česko' => 'CZ', 'magyarország' => 'HU', 'brasil' => 'BR',
     ];
 
+    /** Database of the source site. */
     protected ReadOnlyDatabase $db;
+
+    /** Database of this site, for lookups in JEM. */
+    private ReadOnlyDatabase $localDb;
+
+    private ?DatabaseInterface $otherDatabase = null;
+
+    private string $otherTimezone = '';
+
+    private string $otherId = '';
 
     /** @var array<string, string>|null */
     private ?array $countryNames = null;
@@ -55,6 +65,49 @@ abstract class AbstractAdapter
     public function __construct(DatabaseInterface $db)
     {
         $this->db = new ReadOnlyDatabase($db);
+        $this->localDb = $this->db;
+    }
+
+    /** Read another Joomla site. Its records are kept apart from this site's. */
+    final public function useOtherSite(DatabaseInterface $db, string $timezone, string $id): void
+    {
+        $this->db = new ReadOnlyDatabase($db);
+        $this->otherDatabase = $db;
+        $this->otherTimezone = $timezone;
+        $this->otherId = $id;
+    }
+
+    final public function getOtherDatabase(): ?DatabaseInterface
+    {
+        return $this->otherDatabase;
+    }
+
+    /** Source name in the JEM import records, unique for each source site. */
+    final public function getImportSource(): string
+    {
+        return $this->getSource() . ($this->otherId !== '' ? '_' . $this->otherId : '');
+    }
+
+    /** A parameter of the source component. */
+    protected function getComponentParam(string $name, string $default = ''): string
+    {
+        $db = $this->db;
+        $params = json_decode((string) $db->setQuery(
+            $db->getQuery(true)
+                ->select($db->quoteName('params'))
+                ->from($db->quoteName('#__extensions'))
+                ->where($db->quoteName('element') . ' = ' . $db->quote($this->getElement()))
+                ->where($db->quoteName('type') . ' = ' . $db->quote('component'))
+        )->loadResult(), true);
+        $value = \is_array($params) ? ($params[$name] ?? $default) : $default;
+
+        return \is_scalar($value) ? (string) $value : $default;
+    }
+
+    /** Joomla timezone of the source site. */
+    protected function getSourceSiteTimezone(): \DateTimeZone
+    {
+        return $this->otherTimezone !== '' ? new \DateTimeZone($this->otherTimezone) : $this->getSiteTimezone();
     }
 
     public function setOptions(array $options): void
@@ -279,13 +332,15 @@ abstract class AbstractAdapter
 
         $this->countryNames = self::LOCAL_COUNTRY_NAMES;
 
-        if (!$this->tableExists('jem_countries')) {
+        $db = $this->localDb;
+
+        if (!\in_array($db->getPrefix() . 'jem_countries', $db->getTableList(), true)) {
             return $this->countryNames;
         }
 
         $languages = $this->getLanguageTags();
 
-        foreach ($this->db->setQuery('SELECT iso2, name FROM ' . $this->db->quoteName('#__jem_countries'))->loadObjectList() as $row) {
+        foreach ($db->setQuery('SELECT iso2, name FROM ' . $db->quoteName('#__jem_countries'))->loadObjectList() as $row) {
             $code = strtoupper((string) $row->iso2);
             $this->countryNames[mb_strtolower((string) $row->name)] = $code;
 

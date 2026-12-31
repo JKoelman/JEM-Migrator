@@ -47,9 +47,18 @@ The user needs `core.manage` on JEM Migrator and the JEM permission **Manage too
 
 Importing again later only adds new dates: already imported rows are skipped.
 
+## Migrating from another site
+
+The tab **Other site** (for users who may configure JEM Migrator) reads the event component of another Joomla site through its database. Nothing has to be installed there. The connection is switched to read-only on the database server, and the details stay in the session of the administrator. Use a database user with `SELECT` rights only, or restore a backup of the other database next to this one.
+
+- Authors are matched by e-mail address. Access levels are matched by title; a missing level stops the preview.
+- Images are found only if the image folders were first copied to the same place on this site.
+- Runs of another site are kept apart from runs of this site, so nothing is skipped by mistake.
+- Tested with JEvents from Joomla 5.4 to Joomla 6.2. Joomla 3 as the source, DPCalendar and iCagenda are not tested yet.
+
 ## Testing a migration
 
-This is a prototype. Test only on a staging copy with a restorable backup of both files and database. The source component and JEM must be installed in the same Joomla database. A successful installation does not prove that a complete migration works for your source version or data.
+This is a prototype. Test only on a staging copy with a restorable backup of both files and database. The source component must be in the database of this site or of the site chosen under **Other site**. A successful installation does not prove that a complete migration works for your source version or data.
 
 1. Install the two ZIPs in the order above and confirm that the JEM import plugin and the relevant source adapter are enabled.
 2. Open the source tab and check the detected component version and the counts for events, categories and venues.

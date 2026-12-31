@@ -11,6 +11,7 @@ namespace JemProject\Component\JemMigrator\Administrator\Controller;
 
 use JemProject\Component\JemMigrator\Administrator\Adapter\AbstractAdapter;
 use JemProject\Component\JemMigrator\Administrator\Service\ImportClient;
+use JemProject\Component\JemMigrator\Administrator\Service\OtherSite;
 use JemProject\Component\JemMigrator\Administrator\Service\PayloadBuilder;
 use JemProject\Component\JemMigrator\Administrator\Service\SourceRegistry;
 use Joomla\CMS\Component\ComponentHelper;
@@ -171,8 +172,8 @@ class MigrateController extends BaseController
             $last = $offset + $batchSize >= \count($payload['events']);
 
             $result = (new ImportClient())->batch([
-                'source'     => $adapter->getSource(),
-                'label'      => $adapter->getLabel(),
+                'source'     => $adapter->getImportSource(),
+                'label'      => $adapter->getLabel() . (OtherSite::isActive() ? ' (' . OtherSite::config()['database'] . ')' : ''),
                 'run_id'     => (int) $progress['run_id'],
                 'dry_run'    => false,
                 'last_batch' => $last,
@@ -338,8 +339,8 @@ class MigrateController extends BaseController
 
         foreach (array_chunk($payload['events'], self::DRY_RUN_CHUNK) ?: [[]] as $index => $chunk) {
             $result = $client->batch([
-                'source'     => $adapter->getSource(),
-                'label'      => $adapter->getLabel(),
+                'source'     => $adapter->getImportSource(),
+                'label'      => $adapter->getLabel() . (OtherSite::isActive() ? ' (' . OtherSite::config()['database'] . ')' : ''),
                 'dry_run'    => true,
                 'options'    => $this->importOptions($options),
                 'categories' => $payload['categories'],

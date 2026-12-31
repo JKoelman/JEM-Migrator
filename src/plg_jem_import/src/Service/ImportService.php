@@ -296,7 +296,9 @@ final class ImportService
             ->order($db->quoteName('r.id') . ' DESC');
 
         if ($source !== '') {
-            $query->where($db->quoteName('r.source') . ' = ' . $db->quote($source));
+            // Runs of the same component on another site have a suffix.
+            $query->where('(' . $db->quoteName('r.source') . ' = ' . $db->quote($source)
+                . ' OR ' . $db->quoteName('r.source') . ' LIKE ' . $db->quote($db->escape($source, true) . '\\_%', false) . ')');
         }
 
         $latest = $this->latestOpenRunId();

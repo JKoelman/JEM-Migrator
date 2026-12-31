@@ -13,7 +13,22 @@ use Joomla\CMS\Router\Route;
 /** @var array $tabs Supported source tabs. */
 /** @var string $activeSource Source selected for the current workspace or run list. */
 /** @var bool $runsActive True on the import-run page. */
+$otherSite = \JemProject\Component\JemMigrator\Administrator\Service\OtherSite::config();
+$otherSiteError = \JemProject\Component\JemMigrator\Administrator\Service\SourceRegistry::error();
+$otherSiteActive = $otherSiteActive ?? false;
 ?>
+<?php if ($otherSite) : ?>
+    <div class="alert <?php echo $otherSiteError === '' ? 'alert-info' : 'alert-danger'; ?> d-flex flex-wrap align-items-center gap-3">
+        <span><?php echo $otherSiteError === ''
+            ? Text::sprintf('COM_JEMMIGRATOR_OTHERSITE_ACTIVE', htmlspecialchars($otherSite['database'], ENT_QUOTES, 'UTF-8'), htmlspecialchars($otherSite['prefix'], ENT_QUOTES, 'UTF-8'))
+            : htmlspecialchars($otherSiteError, ENT_QUOTES, 'UTF-8'); ?></span>
+        <form action="<?php echo Route::_('index.php?option=com_jemmigrator'); ?>" method="post">
+            <input type="hidden" name="task" value="othersite.disconnect">
+            <?php echo \Joomla\CMS\HTML\HTMLHelper::_('form.token'); ?>
+            <button type="submit" class="btn btn-sm btn-secondary"><?php echo Text::_('COM_JEMMIGRATOR_OTHERSITE_DISCONNECT'); ?></button>
+        </form>
+    </div>
+<?php endif; ?>
 <ul class="nav nav-tabs mb-3" aria-label="<?php echo Text::_('COM_JEMMIGRATOR_SOURCES'); ?>">
     <?php foreach ($tabs as $navKey => $navTab) : ?>
         <li class="nav-item">
@@ -44,4 +59,10 @@ use Joomla\CMS\Router\Route;
             <?php echo Text::_('COM_JEMMIGRATOR_RUNS'); ?>
         </a>
     </li>
+    <?php if (\Joomla\CMS\Factory::getApplication()->getIdentity()->authorise('core.admin', 'com_jemmigrator')) : ?>
+        <li class="nav-item">
+            <a class="nav-link <?php echo $otherSiteActive ? 'active' : ''; ?>" <?php echo $otherSiteActive ? 'aria-current="page"' : ''; ?>
+                href="<?php echo Route::_('index.php?option=com_jemmigrator&view=othersite'); ?>"><?php echo Text::_('COM_JEMMIGRATOR_OTHERSITE'); ?></a>
+        </li>
+    <?php endif; ?>
 </ul>

@@ -12,6 +12,7 @@ namespace JemProject\Component\JemMigrator\Administrator\Service;
 use JemProject\Component\JemMigrator\Administrator\Adapter\AbstractAdapter;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Plugin\PluginHelper;
+use Joomla\Database\DatabaseInterface;
 use Joomla\Event\Event;
 
 /**
@@ -26,6 +27,8 @@ final class SourceRegistry
         'icagenda' => 'iCagenda',
     ];
 
+    private static string $error = '';
+
     /** @var AbstractAdapter[]|null */
     private static ?array $sources = null;
 
@@ -38,6 +41,20 @@ final class SourceRegistry
             return self::$sources;
         }
 
+        $otherSite = OtherSite::config();
+        $otherDatabase = null;
+
+        if ($otherSite) {
+            try {
+                $otherDatabase = OtherSite::database();
+            } catch (\Throwable $e) {
+                // Never read this site instead of the site that was chosen.
+                self::$error = $e->getMessage();
+
+                return self::$sources = [];
+            }
+        }
+
         PluginHelper::importPlugin('jemmigrator');
         $event = new Event('onJemMigratorCollectSources', ['sources' => []]);
         Factory::getApplication()->getDispatcher()->dispatch('onJemMigratorCollectSources', $event);
@@ -45,6 +62,10 @@ final class SourceRegistry
         self::$sources = [];
         foreach ((array) $event->getArgument('sources', []) as $adapter) {
             if ($adapter instanceof AbstractAdapter && preg_match('/^[a-z0-9_]{2,50}$/', $adapter->getSource())) {
+                if ($otherDatabase) {
+                    $adapter->useOtherSite($otherDatabase, $otherSite['timezone'], $otherSite['id']);
+                }
+
                 self::$sources[$adapter->getSource()] = $adapter;
             }
         }
@@ -59,22 +80,27 @@ final class SourceRegistry
         return self::all()[$source] ?? null;
     }
 
+    /** Why the other site cannot be read, or an empty string. */
+    public static function error(): string
+    {
+        self::all();
+
+        return self::$error;
+    }
+
     /** Show supported sources even when their adapter or component is unavailable. */
     public static function tabs(): array
     {
         $registered = self::all();
         $labels = self::SUPPORTED;
         $db = Factory::getContainer()->get('DatabaseDriver');
-        $extensions = $db->setQuery(
-            $db->getQuery(true)
-                ->select($db->quoteName(['extension_id', 'type', 'folder', 'element', 'enabled', 'manifest_cache']))
-                ->from($db->quoteName('#__extensions'))
-                ->where('(' . $db->quoteName('type') . ' = ' . $db->quote('component')
-                    . ' AND ' . $db->quoteName('element') . ' IN ('
-                    . implode(', ', array_map(static fn ($key) => $db->quote('com_' . $key), array_keys(self::SUPPORTED))) . '))'
-                    . ' OR (' . $db->quoteName('type') . ' = ' . $db->quote('plugin')
-                    . ' AND ' . $db->quoteName('folder') . ' = ' . $db->quote('jemmigrator') . ')')
-        )->loadObjectList();
+        $components = OtherSite::isActive() ? (self::$error === '' ? OtherSite::database() : null) : $db;
+        $extensions = self::extensions($db, 'plugin');
+
+        if ($components) {
+            $extensions = array_merge($extensions, self::extensions($components, 'component'));
+        }
+
         $installed = [];
 
         foreach ($extensions as $extension) {
@@ -121,6 +147,24 @@ final class SourceRegistry
         }
 
         return $tabs;
+    }
+
+    /** Adapter plugins of this site, or supported components of the source site. */
+    private static function extensions(DatabaseInterface $db, string $type): array
+    {
+        $query = $db->getQuery(true)
+            ->select($db->quoteName(['extension_id', 'type', 'folder', 'element', 'enabled', 'manifest_cache']))
+            ->from($db->quoteName('#__extensions'))
+            ->where($db->quoteName('type') . ' = ' . $db->quote($type));
+
+        if ($type === 'plugin') {
+            $query->where($db->quoteName('folder') . ' = ' . $db->quote('jemmigrator'));
+        } else {
+            $query->where($db->quoteName('element') . ' IN ('
+                . implode(', ', array_map(static fn ($key) => $db->quote('com_' . $key), array_keys(self::SUPPORTED))) . ')');
+        }
+
+        return $db->setQuery($query)->loadObjectList();
     }
 
     public static function firstAvailable(): string

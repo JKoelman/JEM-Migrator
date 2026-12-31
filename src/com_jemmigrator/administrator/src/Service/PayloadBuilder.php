@@ -112,7 +112,12 @@ final class PayloadBuilder
                 ($options['category_mode'] ?? 'tree') === 'manual' || !$migrateEvents)
             : [];
 
-        return ['categories' => $categories, 'events' => $events, 'skipped' => $skipped, 'counts' => $counts];
+        $payload = ['categories' => $categories, 'events' => $events, 'skipped' => $skipped, 'counts' => $counts];
+        $otherDatabase = $adapter->getOtherDatabase();
+
+        return $otherDatabase
+            ? (new SiteMapper($otherDatabase, Factory::getContainer()->get('DatabaseDriver')))->apply($payload)
+            : $payload;
     }
 
     /**

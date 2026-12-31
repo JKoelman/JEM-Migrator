@@ -10,7 +10,6 @@ namespace JemProject\Plugin\JemMigrator\Jevents\Adapter;
 \defined('_JEXEC') or die;
 
 use JemProject\Component\JemMigrator\Administrator\Adapter\AbstractAdapter;
-use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Language\Text;
 
 /**
@@ -255,7 +254,7 @@ final class JeventsAdapter extends AbstractAdapter
      */
     private function getSourceTimezone(): \DateTimeZone
     {
-        return $this->getConfiguredTimezone() ?? $this->getSiteTimezone();
+        return $this->getConfiguredTimezone() ?? $this->getSourceSiteTimezone();
     }
 
     /** JEvents writes "created" with the PHP default timezone as its fallback. */
@@ -267,7 +266,7 @@ final class JeventsAdapter extends AbstractAdapter
     private function getConfiguredTimezone(): ?\DateTimeZone
     {
         try {
-            $name = (string) ComponentHelper::getParams('com_jevents')->get('icaltimezonelive', '');
+            $name = $this->getComponentParam('icaltimezonelive');
 
             return $name !== '' ? new \DateTimeZone($name) : null;
         } catch (\Throwable $e) {

@@ -44,6 +44,46 @@ namespace Joomla\CMS\Router {
     }
 }
 
+namespace JemProject\Component\JemMigrator\Administrator\Service {
+    final class OtherSite
+    {
+        public static array $config = [];
+
+        public static function config(): array
+        {
+            return self::$config;
+        }
+    }
+
+    final class SourceRegistry
+    {
+        public static function error(): string
+        {
+            return '';
+        }
+    }
+}
+
+namespace Joomla\CMS {
+    final class Factory
+    {
+        public static function getApplication(): object
+        {
+            return new class {
+                public function getIdentity(): object
+                {
+                    return $this;
+                }
+
+                public function authorise(string $action): bool
+                {
+                    return false;
+                }
+            };
+        }
+    }
+}
+
 namespace {
     use Joomla\CMS\Language\Text;
 
