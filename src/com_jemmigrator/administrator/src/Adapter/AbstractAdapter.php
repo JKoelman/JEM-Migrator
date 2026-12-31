@@ -10,6 +10,7 @@ namespace JemProject\Component\JemMigrator\Administrator\Adapter;
 \defined('_JEXEC') or die;
 
 use Joomla\CMS\Factory;
+use Joomla\CMS\Language\LanguageHelper;
 use Joomla\Database\DatabaseInterface;
 
 /**
@@ -33,7 +34,19 @@ use Joomla\Database\DatabaseInterface;
  */
 abstract class AbstractAdapter
 {
+    /** Common names that a site may use whatever its languages are. */
+    private const LOCAL_COUNTRY_NAMES = [
+        'usa' => 'US', 'uk' => 'GB', 'england' => 'GB', 'scotland' => 'GB', 'wales' => 'GB',
+        'nederland' => 'NL', 'holland' => 'NL', 'the netherlands' => 'NL', 'belgië' => 'BE', 'belgique' => 'BE',
+        'deutschland' => 'DE', 'österreich' => 'AT', 'schweiz' => 'CH', 'suisse' => 'CH', 'svizzera' => 'CH',
+        'españa' => 'ES', 'italia' => 'IT', 'danmark' => 'DK', 'sverige' => 'SE', 'norge' => 'NO',
+        'suomi' => 'FI', 'polska' => 'PL', 'česko' => 'CZ', 'magyarország' => 'HU', 'brasil' => 'BR',
+    ];
+
     protected ReadOnlyDatabase $db;
+
+    /** @var array<string, string>|null */
+    private ?array $countryNames = null;
 
     protected array $options = [
         'calendars' => [],
@@ -208,7 +221,7 @@ abstract class AbstractAdapter
     }
 
     /**
-     * "Name, Street, [postcode] City" free text into venue fields.
+     * "Name, Street, [postcode] City, Country" free text into venue fields.
      */
     protected function parseLocationText(string $location): ?array
     {
@@ -218,16 +231,81 @@ abstract class AbstractAdapter
         }
 
         $parts = array_values(array_filter(array_map('trim', explode(',', $location)), 'strlen'));
-        $venue = ['venue' => $parts[0], 'street' => '', 'postalCode' => '', 'city' => ''];
+        $country = \count($parts) > 1 ? $this->takeCountry($parts) : '';
+        $venue = ['venue' => $parts[0], 'street' => '', 'postalCode' => '', 'city' => '', 'country' => $country];
 
         if (\count($parts) >= 3) {
             $venue['street'] = $parts[1];
             $venue['city'] = $parts[\count($parts) - 1];
         } elseif (\count($parts) === 2) {
-            $venue['city'] = $parts[1];
+            // "Hoofdstraat 12" is a street; "1234 AB Utrecht" is a city.
+            $venue[preg_match('/^\D+\s\d+\s?[a-z]?$/iu', $parts[1]) ? 'street' : 'city'] = $parts[1];
         }
 
         return $this->splitPostalCode($venue);
+    }
+
+    /**
+     * Remove a country from the end of a split address and return its ISO
+     * code, or an empty string when the last part is not a country.
+     *
+     * @param  string[]  $parts
+     */
+    protected function takeCountry(array &$parts): string
+    {
+        $last = mb_strtolower(trim((string) end($parts)));
+        $code = $this->countryNames()[$last] ?? '';
+
+        // A city state is its own city: "Venue, Street, Luxembourg" keeps both.
+        if ($code !== '' && !(\count($parts) <= 3 && \in_array($code, ['LU', 'MC', 'SG', 'SM', 'VA'], true))) {
+            array_pop($parts);
+        }
+
+        return $code;
+    }
+
+    /**
+     * Country names in English, in the site languages (with the PHP extension
+     * intl) and the local names above. Two and three letter
+     * codes are left out: "CA" at the end of an address is usually a state.
+     *
+     * @return array<string, string>  lower case name => ISO 3166 alpha-2 code
+     */
+    private function countryNames(): array
+    {
+        if ($this->countryNames !== null) {
+            return $this->countryNames;
+        }
+
+        $this->countryNames = self::LOCAL_COUNTRY_NAMES;
+
+        if (!$this->tableExists('jem_countries')) {
+            return $this->countryNames;
+        }
+
+        $languages = $this->getLanguageTags();
+
+        foreach ($this->db->setQuery('SELECT iso2, name FROM ' . $this->db->quoteName('#__jem_countries'))->loadObjectList() as $row) {
+            $code = strtoupper((string) $row->iso2);
+            $this->countryNames[mb_strtolower((string) $row->name)] = $code;
+
+            if (\extension_loaded('intl')) {
+                foreach ($languages as $language) {
+                    $this->countryNames[mb_strtolower((string) \Locale::getDisplayRegion('-' . $code, $language))] = $code;
+                }
+            }
+        }
+
+        // Also a state of the USA.
+        unset($this->countryNames['georgia']);
+
+        return $this->countryNames;
+    }
+
+    /** @return string[] */
+    protected function getLanguageTags(): array
+    {
+        return array_values(array_unique(array_merge(['en-GB'], array_keys(LanguageHelper::getKnownLanguages(JPATH_SITE)))));
     }
 
     protected function splitPostalCode(array $venue): array

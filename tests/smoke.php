@@ -146,12 +146,60 @@ namespace {
 
     // 4. Read-only database refuses writes.
     $ro = new ReadOnlyDatabase(new \Joomla\Database\FakeDb());
-    foreach (['DELETE FROM jos_x', 'UPDATE jos_x SET a=1', 'INSERT INTO jos_x VALUES(1)', 'DROP TABLE jos_x', 'SELECT 1; DELETE FROM jos_x', 'SELECT * FROM jos_x INTO OUTFILE "/tmp/x"', 'SELECT * FROM jos_x FOR UPDATE'] as $sql) {
+    foreach (['DELETE FROM jos_x', 'UPDATE jos_x SET a=1', 'INSERT INTO jos_x VALUES(1)', 'DROP TABLE jos_x', 'SELECT 1; DELETE FROM jos_x', 'SELECT * FROM jos_x INTO OUTFILE "/tmp/x"', 'SELECT * FROM jos_x FOR UPDATE',
+        'SELECT * FROM jos_x INTO/**/OUTFILE "/tmp/x"', 'SELECT 1 /*!50000 INTO OUTFILE "/tmp/x" */', "SELECT 1 -- \n INTO OUTFILE '/tmp/x'",
+        "SELECT 1 # c\n INTO DUMPFILE '/tmp/x'", 'SELECT 1 INTO @x', "SELECT 'it\\'s' FROM jos_x INTO OUTFILE '/tmp/x'", "SELECT 'open"] as $sql) {
         try { $ro->setQuery($sql); check('refuses: ' . $sql, false); } catch (RuntimeException $e) { check('refuses: ' . $sql, true); }
     }
     try { $ro->setQuery("  SELECT COUNT(*) FROM jos_x;")->loadResult(); check('allows SELECT', true); } catch (RuntimeException $e) { check('allows SELECT', false); }
     try { $ro->setQuery($ro->getQuery(true))->loadResult(); check('allows query object starting with newline', true); } catch (RuntimeException $e) { check('allows query object starting with newline', false); }
+    foreach (["SELECT * FROM `#__x` WHERE a = 'one; two -- three /* INTO OUTFILE'", "SELECT 'it\\'s' AS a, \"FOR UPDATE\" AS b FROM `#__x`"] as $sql) {
+        try { $ro->setQuery($sql); check('allows quoted text: ' . $sql, true); } catch (RuntimeException $e) { check('allows quoted text: ' . $sql, false); }
+    }
     check('no execute() method', !method_exists($ro, 'execute') && !method_exists($ro, 'insertObject'));
+
+    // Free text locations: a country at the end is not the city.
+    $placeDb = new \Joomla\Database\FakeDb();
+    $placeDb->tables = ['jos_jem_countries'];
+    foreach (['NL' => 'Netherlands', 'LU' => 'Luxembourg', 'CA' => 'Canada', 'GE' => 'Georgia'] as $iso => $name) {
+        $placeDb->result[] = (object) ['iso2' => $iso, 'name' => $name];
+    }
+    $placeAdapter = new class($placeDb) extends AbstractAdapter {
+        public function getSource(): string { return 'place'; }
+        public function getLabel(): string { return 'Place'; }
+        public function getElement(): string { return 'com_place'; }
+        public function isAvailable(): bool { return true; }
+        public function getSummary(): array { return []; }
+        public function loadCategories(): array { return []; }
+        public function loadOccurrences(): array { return []; }
+        protected function getLanguageTags(): array { return ['en-GB', 'nl-NL']; }
+        public function parse(string $text): string
+        {
+            $v = $this->parseLocationText($text);
+
+            return implode('|', [$v['venue'], $v['street'], $v['postalCode'], $v['city'], $v['country']]);
+        }
+    };
+    $places = [
+        'Studio, Hoofdstraat 5, 3511 AB Utrecht, Netherlands' => 'Studio|Hoofdstraat 5|3511 AB|Utrecht|NL',
+        'Studio, Utrecht, Netherlands' => 'Studio|||Utrecht|NL',
+        'Studio, Hoofdstraat 5, Netherlands' => 'Studio|Hoofdstraat 5|||NL',
+        'Studio, 1234 AB Utrecht' => 'Studio||1234 AB|Utrecht|',
+        'Studio, Netherlands' => 'Studio||||NL',
+        'Netherlands' => 'Netherlands||||',
+        'Hall, Rue 1, Luxembourg' => 'Hall|Rue 1||Luxembourg|LU',
+        'Hall, 1 Main St, Los Angeles, CA' => 'Hall|1 Main St||CA|',
+        'Hall, 1 Peach St, Atlanta, Georgia' => 'Hall|1 Peach St||Georgia|',
+    ];
+    $places['Studio, Utrecht, Nederland'] = 'Studio|||Utrecht|NL';
+    if (extension_loaded('intl')) {
+        $places['Studio, Toronto, Canada'] = 'Studio|||Toronto|CA';
+        $places['Studio, Luxemburg'] = 'Studio|||Luxemburg|LU';
+    }
+    foreach ($places as $text => $expected) {
+        $actual = $placeAdapter->parse($text);
+        check('location: ' . $text . ($actual === $expected ? '' : ' => ' . $actual), $actual === $expected);
+    }
 
     $schemaDb = new \Joomla\Database\FakeDb();
     $schemaDb->tables = ['jos_source'];

@@ -209,11 +209,15 @@ final class IcagendaAdapter extends AbstractAdapter
         $city = trim((string) $row->city);
         $postal = '';
 
-        // The address field often holds "Street, Postcode City".
+        $country = trim((string) $row->country);
+
+        // The address field often holds "Street, Postcode City, Country".
         if ($street !== '' && strpos($street, ',') !== false) {
-            $parts = array_map('trim', explode(',', $street));
-            $street = $parts[0];
-            $last = (string) end($parts);
+            $parts = array_values(array_filter(array_map('trim', explode(',', $street)), 'strlen'));
+            $found = $this->takeCountry($parts);
+            $country = $country !== '' ? $country : $found;
+            $street = (string) ($parts[0] ?? '');
+            $last = \count($parts) > 1 ? (string) end($parts) : '';
 
             if ($city === '') {
                 $city = $last;
@@ -227,7 +231,7 @@ final class IcagendaAdapter extends AbstractAdapter
             'street'     => $street,
             'postalCode' => $postal,
             'city'       => $city,
-            'country'    => (string) $row->country,
+            'country'    => $country,
             'latitude'   => (float) $row->lat != 0.0 ? (float) $row->lat : null,
             'longitude'  => (float) $row->lng != 0.0 ? (float) $row->lng : null,
         ]);

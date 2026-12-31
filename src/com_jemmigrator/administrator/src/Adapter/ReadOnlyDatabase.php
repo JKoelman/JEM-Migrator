@@ -42,9 +42,7 @@ final class ReadOnlyDatabase
     {
         $sql = (string) $query;
 
-        if (!preg_match('/^\s*(SELECT|SHOW|DESCRIBE)\b/i', $sql)
-            || strpos(rtrim($sql, "; \t\n\r"), ';') !== false
-            || preg_match('/\bINTO\s+(OUTFILE|DUMPFILE|@)|\bFOR\s+UPDATE\b|\bLOCK\s+IN\s+SHARE\s+MODE\b/i', $sql)) {
+        if (!self::isReadOnly($sql)) {
             throw new \RuntimeException('JEM Migrator adapters may only read from the database.');
         }
 
@@ -53,6 +51,26 @@ final class ReadOnlyDatabase
         $this->limit = $limit;
 
         return $this;
+    }
+
+    /**
+     * Quoted values and names are removed first, so they cannot hide a clause
+     * and cannot cause a false alarm. Comments are refused altogether: MySQL
+     * runs the content of some comments and ignores others.
+     */
+    private static function isReadOnly(string $sql): bool
+    {
+        $bare = preg_replace(
+            ['/\'(?:[^\'\\\\]|\\\\.|\'\')*+\'/s', '/"(?:[^"\\\\]|\\\\.|"")*+"/s', '/`(?:[^`]|``)*+`/'],
+            ' ? ',
+            $sql
+        );
+
+        return $bare !== null
+            && preg_match('/^\s*(SELECT|SHOW|DESCRIBE)\b/i', $bare)
+            && !preg_match('~[\'"`]|/\*|\*/|--|#(?!__)~', $bare)
+            && strpos(rtrim($bare, "; \t\n\r"), ';') === false
+            && !preg_match('/\bINTO\b|\bFOR\s+(UPDATE|SHARE)\b|\bLOCK\s+IN\b|:=/i', $bare);
     }
 
     public function loadResult()
