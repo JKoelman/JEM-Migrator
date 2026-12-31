@@ -34,6 +34,12 @@ namespace Joomla\CMS {
         static function getDate($t = 'now', $tz = null) { return new class($tz) { private $tz; function __construct($tz) { $this->tz = $tz; } function format($f, $l = false) { return (new \DateTime('now', new \DateTimeZone($this->tz)))->format($f); } }; }
     }
 }
+namespace Joomla\CMS\Component {
+    class ComponentHelper {
+        public static $timezone = '';
+        static function getParams($c) { return new class(self::$timezone) { function __construct(private $tz) {} function get($k, $d = null) { return $this->tz !== '' ? $this->tz : $d; } }; }
+    }
+}
 namespace {
     define('_JEXEC', 1);
     $src = dirname(__DIR__) . '/src';
@@ -44,6 +50,7 @@ namespace {
     require $src . '/com_jemmigrator/administrator/src/Adapter/ReadOnlyDatabase.php';
     require $src . '/com_jemmigrator/administrator/src/Adapter/AbstractAdapter.php';
     require $src . '/com_jemmigrator/administrator/src/Service/PayloadBuilder.php';
+    require $src . '/plg_jemmigrator_jevents/src/Adapter/JeventsAdapter.php';
 
     use Joomla\Plugin\Jem\Import\Service\BatchNormaliser;
     use Joomla\Plugin\Jem\Import\Service\BatchFailure;
@@ -199,6 +206,19 @@ namespace {
     foreach ($places as $text => $expected) {
         $actual = $placeAdapter->parse($text);
         check('location: ' . $text . ($actual === $expected ? '' : ' => ' . $actual), $actual === $expected);
+    }
+
+    // JEvents times: without a JEvents timezone the stored time is kept (site: Europe/Madrid).
+    $jevDb = new \Joomla\Database\FakeDb();
+    $jevDb->result = [(object) [
+        'rp_id' => 1, 'ev_id' => 1, 'startrepeat' => '2027-07-05 20:00:00', 'endrepeat' => '2027-07-05 22:00:00', 'uid' => 'u', 'catid' => 1,
+        'state' => 1, 'access' => 1, 'created' => '2026-03-01 12:00:00', 'created_by' => 1, 'summary' => 'T', 'description' => '',
+        'location' => '', 'geolat' => 0, 'geolon' => 0, 'url' => '', 'dtstartraw' => '20270705T200000', 'noendtime' => 0, 'contact' => '',
+    ]];
+    foreach (['' => '20:00:00', 'Europe/London' => '21:00:00'] as $timezone => $expected) {
+        \Joomla\CMS\Component\ComponentHelper::$timezone = $timezone;
+        $times = (new \JemProject\Plugin\JemMigrator\Jevents\Adapter\JeventsAdapter($jevDb))->loadOccurrences()[0]['times'];
+        check('JEvents time with timezone "' . $timezone . '"', $times === $expected);
     }
 
     $schemaDb = new \Joomla\Database\FakeDb();

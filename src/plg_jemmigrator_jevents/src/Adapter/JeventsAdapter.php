@@ -193,7 +193,7 @@ final class JeventsAdapter extends AbstractAdapter
                 'published'   => (int) $row->state === 1 ? 1 : 0,
                 'access'      => (int) $row->access,
                 // JEvents writes "created" as wall-clock time in its own timezone.
-                'created'     => $this->toUtc((string) $row->created, $source),
+                'created'     => $this->toUtc((string) $row->created, $this->getCreatedTimezone()),
                 'created_by'  => (int) $row->created_by,
                 'categories'  => $mappedCategories ?: [$primaryCategory],
                 'venue'       => $this->mapLocation((string) $row->location, (float) $row->geolat, (float) $row->geolon),
@@ -250,21 +250,28 @@ final class JeventsAdapter extends AbstractAdapter
 
     /**
      * JEvents stores repetitions as wall-clock time in its own timezone
-     * setting ("icaltimezonelive"); without it, in the PHP default timezone.
+     * setting ("icaltimezonelive"). Without that setting it shows the stored
+     * time as it is, whatever the server timezone, so nothing is converted.
      */
     private function getSourceTimezone(): \DateTimeZone
     {
-        $name = '';
+        return $this->getConfiguredTimezone() ?? $this->getSiteTimezone();
+    }
 
+    /** JEvents writes "created" with the PHP default timezone as its fallback. */
+    private function getCreatedTimezone(): \DateTimeZone
+    {
+        return $this->getConfiguredTimezone() ?? new \DateTimeZone(date_default_timezone_get());
+    }
+
+    private function getConfiguredTimezone(): ?\DateTimeZone
+    {
         try {
             $name = (string) ComponentHelper::getParams('com_jevents')->get('icaltimezonelive', '');
-        } catch (\Throwable $e) {
-        }
 
-        try {
-            return new \DateTimeZone($name !== '' ? $name : date_default_timezone_get());
-        } catch (\Exception $e) {
-            return new \DateTimeZone('UTC');
+            return $name !== '' ? new \DateTimeZone($name) : null;
+        } catch (\Throwable $e) {
+            return null;
         }
     }
 }
