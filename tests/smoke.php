@@ -26,7 +26,7 @@ namespace Joomla\Database {
         function getTableList() { return $this->tables; }
         function getTableColumns($table, $typeOnly = true) { return $this->columns[$table] ?? []; }
     }
-    class FakeQuery implements QueryInterface { function __toString() { return "\nSELECT 1"; } }
+    class FakeQuery implements QueryInterface { function __call($n, $a) { return $this; } function __toString() { return "\nSELECT 1"; } }
 }
 namespace Joomla\CMS {
     class Factory {
