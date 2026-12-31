@@ -54,7 +54,7 @@ The tab **Other site** (for users who may configure JEM Migrator) reads the even
 - Authors are matched by e-mail address. Access levels are matched by title; a missing level stops the preview.
 - Images are found only if the image folders were first copied to the same place on this site.
 - Runs of another site are kept apart from runs of this site, so nothing is skipped by mistake.
-- Tested with JEvents from Joomla 5.4 to Joomla 6.2. Joomla 3 as the source, DPCalendar and iCagenda are not tested yet.
+- Tested with JEvents and DPCalendar from Joomla 5.4 to Joomla 6.2. Joomla 3 as the source and iCagenda are not tested yet.
 
 ## Testing a migration
 
@@ -73,7 +73,7 @@ Without Joomla, run `php tests/smoke.php` for the focused checks. On a disposabl
 | Source | Adapter basis | Verified in this repository | Notes |
 |---|---|---|---|
 | JEvents | Local installation: 3.7.0 | Four local fixture events and two new JEM categories imported after correcting one inconsistent source category map; run ledger, fields, publication, category links and repeat-preview checked | Locations add-on, event images, attachments and real-world sites untested or unsupported |
-| DPCalendar Lite | Original example: 10.12.3 | Adapter schema and migration not verified locally | Paid edition, recurrence and bookings untested |
+| DPCalendar Lite | Original example: 10.12.3; checked with 11.1.0 | Single, recurring, all-day, cancelled and restricted events, publication dates, venues and images, on the same site and from another site | Paid edition untested; bookings and external calendars not imported |
 | iCagenda | Original example: 4.0.16 | Adapter schema and migration not verified locally | Registrations/custom fields not imported |
 
 Other components, including EventList and paid products, are not included in this package. They need an adapter and representative test data.
@@ -140,7 +140,7 @@ The JEM import plugin listens to six events. Each sets the event argument `resul
 
 **Category**: `ref`, `parent_ref`, `title`, `alias`, `description`, `access`, `published`, `color`, `language`, `image` (local file reference).
 
-**Event**: `ref` (unique within the source), `series_ref` (empty for a single event), `title`, `description`, `url`, `dates` (`Y-m-d`), `times` (`H:i:s` or null), `enddates`, `endtimes` (site time), `published` (0, 1, 2), `access`, `created` (UTC, `Y-m-d H:i:s` or null), `created_by`, `category_refs` (list of category refs), `venue`, `notes` (list of strings), `image_intro`, `image_full` (local file references).
+**Event**: `ref` (unique within the source), `series_ref` (empty for a single event), `title`, `description`, `url`, `dates` (`Y-m-d`), `times` (`H:i:s` or null), `enddates`, `endtimes` (site time), `published` (0, 1, 2), `access`, `created` (UTC, `Y-m-d H:i:s` or null), `created_by`, `category_refs` (list of category refs), `venue`, `notes` (list of strings), `image_intro`, `image_full` (local file references). Optional: `event_status` (`scheduled` or `cancelled`), `publish_up` and `publish_down` (UTC, `Y-m-d H:i:s` or null).
 
 **Venue**: `name`, `street`, `postal_code`, `city`, `state`, `country` (ISO code, alpha-3 or English name), `latitude`, `longitude`, `url`, `image` (local file reference).
 

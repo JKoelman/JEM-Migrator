@@ -96,6 +96,13 @@ namespace {
         && $imageBatch['events'][0]['image_intro'] === 'https://example.org/event.jpg'
         && $imageBatch['events'][0]['image_full'] === 'images/event.jpg'
         && $imageBatch['events'][0]['venue']['image'] === 'media/hall.jpg');
+    $states = BatchNormaliser::normalise(['format_version' => 2, 'source' => 'dpcalendar', 'events' => [
+        ['ref' => 'a', 'dates' => '2027-05-01', 'event_status' => 'cancelled', 'publish_up' => '2027-04-01 00:00:00', 'publish_down' => 'soon'],
+        ['ref' => 'b', 'dates' => '2027-05-01', 'event_status' => 'other'],
+    ]])['events'];
+    check('event status and publication dates are checked', $states[0]['event_status'] === 'cancelled'
+        && $states[0]['publish_up'] === '2027-04-01 00:00:00' && $states[0]['publish_down'] === null
+        && $states[1]['event_status'] === 'scheduled' && $states[1]['publish_up'] === null);
     $separateImages = BatchNormaliser::normalise(['format_version' => 2, 'source' => 'jevents',
         'options' => ['copy_event_images' => 0, 'copy_category_images' => 1, 'copy_venue_images' => 0]]);
     check('image choices are separate by object', $separateImages['options']['copy_event_images'] === 0

@@ -76,7 +76,7 @@ final class IcagendaAdapter extends AbstractAdapter
         $occurrences = \count($this->loadOccurrences());
         $lines = [
             Text::sprintf('COM_JEMMIGRATOR_FOUND', 'iCagenda', $this->getVersion(), $events, $occurrences, $cats),
-            Text::sprintf('COM_JEMMIGRATOR_TIMEZONES', Text::_('COM_JEMMIGRATOR_SITE_TIME'), $this->getSiteTimezone()->getName()),
+            Text::sprintf('COM_JEMMIGRATOR_TIMEZONES', $this->getOtherDatabase() ? $this->getSourceSiteTimezone()->getName() : Text::_('COM_JEMMIGRATOR_SITE_TIME'), $this->getSiteTimezone()->getName()),
         ];
 
         $registrations = $this->tableExists('icagenda_registration')
@@ -171,9 +171,9 @@ final class IcagendaAdapter extends AbstractAdapter
             }
 
             foreach ($slots as $index => $slot) {
-                [$dates, $times, $enddates, $endtimes] = $slot;
+                [$dates, $times, $enddates, $endtimes] = $this->toThisSite($slot);
                 $occurrences[] = [
-                    'src_key'     => (int) $row->id . '|' . $dates . ' ' . (string) $times . '|' . $index,
+                    'src_key'     => (int) $row->id . '|' . $slot[0] . ' ' . (string) $slot[1] . '|' . $index,
                     'src_series'  => 'ic' . (int) $row->id,
                     'title'       => (string) $row->title,
                     'description' => $description,
@@ -197,6 +197,31 @@ final class IcagendaAdapter extends AbstractAdapter
         }
 
         return $occurrences;
+    }
+
+    /**
+     * iCagenda keeps the wall-clock time of its own site. Convert it when that
+     * is another site in another timezone; dates without a time stay as they are.
+     *
+     * @param   array{0: string, 1: ?string, 2: ?string, 3: ?string}  $slot
+     */
+    private function toThisSite(array $slot): array
+    {
+        [$dates, $times, $enddates, $endtimes] = $slot;
+        $from = $this->getSourceSiteTimezone();
+
+        if ($times === null || $from->getName() === $this->getSiteTimezone()->getName()) {
+            return $slot;
+        }
+
+        [$newDates, $newTimes] = $this->toSiteParts($dates . ' ' . $times, $from);
+
+        if ($endtimes !== null) {
+            $endDate = $enddates ?? $dates;
+            [$enddates, $endtimes] = $this->toSiteParts($endDate . ' ' . $endtimes, $from);
+        }
+
+        return [$newDates, $newTimes, $enddates, $endtimes];
     }
 
     private function mapVenue(object $row): ?array

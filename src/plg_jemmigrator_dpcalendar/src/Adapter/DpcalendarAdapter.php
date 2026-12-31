@@ -45,6 +45,11 @@ final class DpcalendarAdapter extends AbstractAdapter
 
     public function getLabel(): string
     {
+        // The files say nothing about the edition of another site.
+        if ($this->getOtherDatabase()) {
+            return 'DPCalendar';
+        }
+
         // The Lite edition ships without the booking table class.
         return is_file(JPATH_ADMINISTRATOR . '/components/com_dpcalendar/src/Table/BookingTable.php') ? 'DPCalendar' : 'DPCalendar Lite';
     }
@@ -75,8 +80,8 @@ final class DpcalendarAdapter extends AbstractAdapter
     public function getSummary(): array
     {
         $db = $this->db;
-        $events = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__dpcalendar_events') . ' WHERE original_id <= 0 AND state IN (0, 1, 2)')->loadResult();
-        $instances = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__dpcalendar_events') . ' WHERE original_id >= 0 AND state IN (0, 1, 2)')->loadResult();
+        $events = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__dpcalendar_events') . ' WHERE original_id <= 0 AND state IN (0, 1, 2, 3)')->loadResult();
+        $instances = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__dpcalendar_events') . ' WHERE original_id >= 0 AND state IN (0, 1, 2, 3)')->loadResult();
         $cats = (int) $db->setQuery('SELECT COUNT(*) FROM ' . $db->quoteName('#__categories') . " WHERE extension = 'com_dpcalendar'")->loadResult();
         $lines = [
             Text::sprintf('COM_JEMMIGRATOR_FOUND', $this->getLabel(), $this->getVersion(), $events, $instances, $cats),
@@ -104,7 +109,7 @@ final class DpcalendarAdapter extends AbstractAdapter
         $db = $this->db;
         $rows = $db->setQuery(
             'SELECT e.* FROM ' . $db->quoteName('#__dpcalendar_events', 'e')
-            . ' WHERE e.original_id >= 0 AND e.state IN (0, 1, 2)'
+            . ' WHERE e.original_id >= 0 AND e.state IN (0, 1, 2, 3)'
             . ' ORDER BY CASE WHEN e.original_id > 0 THEN e.original_id ELSE e.id END, e.start_date, e.id'
         )->loadObjectList();
 
@@ -174,6 +179,11 @@ final class DpcalendarAdapter extends AbstractAdapter
                 $notes[] = Text::sprintf('COM_JEMMIGRATOR_NOTE_NOT_IMPORTED', Text::_('COM_JEMMIGRATOR_FIELD_BOOKING'));
             }
 
+            // 0 unpublished, 1 published, 2 archived: the same values as JEM. 3 is cancelled.
+            $cancelled = (int) $row->state === 3;
+            $published = $cancelled ? 1 : (int) $row->state;
+            [$access, $published] = $this->contentAccess($row, $published, $notes);
+
             $occurrences[] = [
                 'src_key'     => (string) $row->uid . '|' . (string) $row->start_date . '|' . (int) $row->id,
                 'src_series'  => (int) $row->original_id > 0 ? 'dp' . (int) $row->original_id : '',
@@ -184,10 +194,12 @@ final class DpcalendarAdapter extends AbstractAdapter
                 'times'       => $times,
                 'enddates'    => $enddates,
                 'endtimes'    => $endtimes,
-                // 0 unpublished, 1 published, 2 archived: the same values as JEM.
-                'published'   => \in_array((int) $row->state, [0, 1, 2], true) ? (int) $row->state : 0,
-                'access'      => (int) $row->access,
-                'created'     => ((string) $row->created !== '' && strpos((string) $row->created, '0000') !== 0) ? (string) $row->created : null,
+                'published'   => $published,
+                'event_status' => $cancelled ? 'cancelled' : 'scheduled',
+                'access'      => $access,
+                'created'     => $this->toUtc($row->created, $utc),
+                'publish_up'  => $this->toUtc($row->publish_up ?? null, $utc),
+                'publish_down' => $this->toUtc($row->publish_down ?? null, $utc),
                 'created_by'  => (int) $row->created_by,
                 'categories'  => [(string) $row->catid],
                 'venue'       => $eventLocations[0] ?? null,
@@ -199,5 +211,33 @@ final class DpcalendarAdapter extends AbstractAdapter
         }
 
         return $occurrences;
+    }
+
+    /**
+     * DPCalendar can show an event as "busy" and keep its title and text for
+     * another access level (access_content; -1 is the author only). JEM has one
+     * level per event, so the hidden content decides who can see the event.
+     *
+     * @return array{0: int, 1: int}  access level, published
+     */
+    private function contentAccess(object $row, int $published, array &$notes): array
+    {
+        $access = (int) $row->access;
+        $content = (int) ($row->access_content ?? $access);
+
+        if ($content === $access || $content === 1 || $content === 0) {
+            return [$access, $published];
+        }
+
+        if ($content < 0 || $access !== 1) {
+            // No single JEM level covers both restrictions.
+            $notes[] = Text::_('COM_JEMMIGRATOR_NOTE_CONTENT_ACCESS_UNPUBLISHED');
+
+            return [$access, 0];
+        }
+
+        $notes[] = Text::_('COM_JEMMIGRATOR_NOTE_CONTENT_ACCESS');
+
+        return [$content, $published];
     }
 }

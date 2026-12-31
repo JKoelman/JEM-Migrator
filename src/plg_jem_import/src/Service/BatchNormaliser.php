@@ -22,7 +22,8 @@ use Joomla\CMS\Language\Text;
  * Event:    ref, series_ref, title, description, url, dates, times, enddates,
  *           endtimes (site time), published, access, created (UTC),
  *           created_by, category_refs[], venue, notes[], image_intro,
- *           image_full (v2)
+ *           image_full (v2); optional event_status (scheduled, cancelled),
+ *           publish_up and publish_down (UTC)
  * Venue:    name, street, postal_code, city, state, country, latitude,
  *           longitude, url, image (v2)
  */
@@ -194,6 +195,9 @@ final class BatchNormaliser
             'access'        => max(0, (int) ($e['access'] ?? 1)),
             'created'       => self::datetime($e['created'] ?? null),
             'created_by'    => max(0, (int) ($e['created_by'] ?? 0)),
+            'event_status'  => ($e['event_status'] ?? '') === 'cancelled' ? 'cancelled' : 'scheduled',
+            'publish_up'    => self::datetime($e['publish_up'] ?? null),
+            'publish_down'  => self::datetime($e['publish_down'] ?? null),
             'category_refs' => array_values($categoryRefs),
             'venue'         => \is_array($e['venue'] ?? null) ? self::venue($e['venue'], $version) : null,
             'image_intro'   => $version >= 2 ? self::text($e['image_intro'] ?? '', 2048) : '',
@@ -227,7 +231,7 @@ final class BatchNormaliser
         return [
             'series_ref' => '', 'title' => '', 'description' => '', 'url' => '', 'dates' => null, 'times' => null,
             'enddates' => null, 'endtimes' => null, 'published' => 0, 'access' => 1, 'created' => null,
-            'created_by' => 0, 'category_refs' => [], 'venue' => null, 'notes' => [],
+            'created_by' => 0, 'event_status' => 'scheduled', 'publish_up' => null, 'publish_down' => null, 'category_refs' => [], 'venue' => null, 'notes' => [],
             'image_intro' => '', 'image_full' => '',
         ];
     }
